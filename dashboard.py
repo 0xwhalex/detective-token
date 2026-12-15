@@ -338,6 +338,23 @@ def gather(conn, now_utc):
              "pool_creator": crow[2]} if crow else {})
         if not case["mint"]:
             case["mint"] = case["creators"].get("token_mint")
+        if not case["mint"]:
+            # The mint is usually known from intake even when the
+            # creator wallet is not resolved yet: history
+            # candidates record the pool's own base token, and
+            # patrol pools carry it too. Only the creator stays
+            # honestly "not resolved" in that case.
+            mint_row = conn.execute(
+                "SELECT base_token, quote_symbol"
+                " FROM history_candidates WHERE pool_address = ?",
+                (case["pool_address"],)).fetchone() or conn.execute(
+                "SELECT base_token, quote_symbol FROM pools"
+                " WHERE address = ?",
+                (case["pool_address"],)).fetchone()
+            if mint_row:
+                case["mint"] = mint_row[0]
+                case["quote_symbol"] = (case["quote_symbol"]
+                                         or mint_row[1])
         bw = case["features"].get("birth_window") or {}
         pts = {}
 
@@ -353,11 +370,17 @@ def gather(conn, now_utc):
 
         add_point(bw.get("window_first_day"),
                   bw.get("first_day_volume_usd"), "first day")
+        # The two peaks come from different stored windows: the
+        # birth window is the pool's first <=100 days, while the
+        # detector's lived peak is the highest day inside its
+        # latest <=100-candle check window. Neither is a proven
+        # lifetime peak, and the birth-window peak can be higher
+        # (e.g. ANSEM/SOL) — label each window exactly.
         add_point(bw.get("peak_day_within_window"),
                   bw.get("peak_daily_volume_in_window_usd"),
-                  "early peak")
+                  "birth-window peak (first ≤100 days)")
         add_point(case["peak_day"], case["peak_volume"],
-                  "lifetime peak")
+                  "detector-window peak (latest ≤100 days checked)")
         add_point(case["dead_from"], case["quiet_max"],
                   "death begins (quiet-stretch max)")
         add_point(case["revived_at"],
@@ -371,6 +394,20 @@ def gather(conn, now_utc):
     g["deaths"] = [c for c in cases if c["kind"] == "death"]
     g["resurrections"] = [c for c in cases
                           if c["kind"] == "resurrection"]
+    # Provenance of the confirmed records, for an honest ledger
+    # label: most are proven from daily OHLCV history, but a
+    # record can also be proven from patrol snapshots.
+    g["cases_ohlcv"] = sum(1 for c in cases
+                           if c["source"] == "ohlcv_history")
+    g["cases_snapshots"] = sum(1 for c in cases
+                               if c["source"] == "snapshots")
+    # Pools archived after the latest detector classification
+    # have no pool_states row yet; count them so the archived
+    # vs classified gap is explained, not left hanging.
+    classified_total = sum(g["state_counts"].get(k, 0)
+                           for k in ("active", "fading", "dead"))
+    g["classified_total"] = classified_total
+    g["unclassified"] = max(g["pools_total"] - classified_total, 0)
 
     # Families: membership (for the tombstone tags), the plot
     # narrative inputs, and archive recurrence counts — the same
@@ -553,6 +590,19 @@ def gather(conn, now_utc):
                                  (pool_w, "pool creator")):
                 if not wallet or wallet not in death_wallets:
                     continue
+                # One row per (pool, dev wallet): when the same
+                # wallet is both token and pool creator, merge
+                # the roles instead of listing the pool twice —
+                # otherwise the row count contradicts the
+                # flagged-pools headline.
+                existing = next(
+                    (f for f in flagged
+                     if f["pool_address"] == pool_addr
+                     and f["wallet"] == wallet), None)
+                if existing is not None:
+                    if role not in existing["role"]:
+                        existing["role"] = "token + pool creator"
+                    continue
                 hit = death_wallets[wallet]
                 flagged.append({
                     "pool_address": pool_addr,
@@ -612,12 +662,18 @@ def gather(conn, now_utc):
                      for k in ("active", "fading", "dead"))
     bullets = []
     if classified:
-        bullets.append(
+        bullet = (
             f"Latest archive classification: "
             f"active {sc.get('active', 0):,}, "
             f"fading {sc.get('fading', 0):,}, "
             f"dead {sc.get('dead', 0):,} of {classified:,} "
-            f"classified pools.")
+            f"classified pools")
+        if g["unclassified"]:
+            bullet += (
+                f"; {g['unclassified']:,} newer archived pools "
+                f"arrived after that classification and await "
+                f"the next detector run")
+        bullets.append(bullet + ".")
     # Same peak bands as analysis.py peak_band().
     bands = [("< $10,000", 0, 10_000),
              ("$10,000\u2013$100,000", 10_000, 100_000),
@@ -695,7 +751,8 @@ def gather(conn, now_utc):
             "df": (case["dead_from"] or "")[:10] or None,
             "ra": (case["revived_at"] or "")[:10] or None,
             "f": g["family_of"].get(case["id"]),
-            "m": (crow[0] if crow else None)
+            "m": case.get("mint")
+                 or (crow[0] if crow else None)
                  or ident.get("base_token"),
             "tc": crow[1] if crow else None,
             "pc": crow[2] if crow else None,
@@ -2030,7 +2087,7 @@ document.addEventListener("keydown", function (e) {
           '<span class="vname"><b>' + escH(c.name) + '</b>' +
           (c.fam ? ' <span class="famtag">' + escH(c.fam) + '</span>' : '') + '</span>' +
           '<span class="vhide">' + escH(c.birth) + ' — ' + escH(c.dead) + '</span>' +
-          '<span class="vhide">peak ' + escH(c.peak) + '</span>' +
+          '<span class="vhide">detector-window peak ' + escH(c.peak) + '</span>' +
           '<span>' + escH(c.status) + '</span>' +
           '<span class="whint" style="margin-left:auto">case ›</span></div>';
       }
@@ -2068,7 +2125,7 @@ def stone(case, family_of):
         rows.append(("Venue", esc(case["dex_id"])))
     if case["peak_volume"] is not None:
         rows.append((
-            "Peak daily volume",
+            "Peak daily volume (detector window)",
             f'{money(case["peak_volume"])} <span class="dim">on '
             f'{esc(day(case["peak_day"]))}</span>'))
     if case["kind"] == "resurrection":
@@ -2238,7 +2295,7 @@ def detail_panel(case, g, prev_case=None, next_case=None):
         rows.append(("Venue", esc(case["dex_id"])))
     rows.append(("Pool created", esc(day(case["birth"]))))
     if case["peak_volume"] is not None:
-        rows.append(("Peak daily volume",
+        rows.append(("Peak daily volume (detector window)",
                      f'{money(case["peak_volume"])} '
                      f'<span class="dim">on '
                      f'{esc(day(case["peak_day"]))}</span>'))
@@ -2332,7 +2389,7 @@ def detail_panel(case, g, prev_case=None, next_case=None):
             f'{day(case["dead_from"])}'
             + (f' ({case["days_dead"]} days)' if case["days_dead"]
                is not None else "")
-            + (f', after peaking at {money(case["peak_volume"])}/day'
+            + (f', after a detector-window peak of {money(case["peak_volume"])}/day'
                f' on {day(case["peak_day"])}'
                if case["peak_volume"] is not None else "")
             + '. If its creator wallet launches a new token, this '
@@ -3289,7 +3346,10 @@ def render(g):
             f'{g["candidates_total"]:,}</small>'),
         ledger_row(
             "Confirmed records",
-            "proven from CoinGecko daily OHLCV",
+            (f'{g["cases_ohlcv"]:,} proven from CoinGecko '
+             f'daily OHLCV'
+             + (f' · {g["cases_snapshots"]:,} from patrol '
+                f'snapshots' if g["cases_snapshots"] else "")),
             f'<span class="red">{len(deaths)}</span> '
             f'<small>deaths</small> · '
             f'<span class="acid">{len(resurrections)}</span> '
@@ -3302,8 +3362,14 @@ def render(g):
     if sc.get("dead"):
         states_num += (f' · <span class="red">{sc["dead"]:,}</span> '
                        f'<small>dead</small>')
+    states_sub = "latest detector classification"
+    if g["unclassified"]:
+        states_sub += (
+            f' · {g["classified_total"]:,} classified, '
+            f'{g["unclassified"]:,} newer pools awaiting '
+            f'classification')
     rows.append(ledger_row("Archive states",
-                           "latest detector classification",
+                           states_sub,
                            states_num))
     ledger = f'<div class="ledger">{"".join(rows)}'
     total_states = sum(sc.get(k, 0)
@@ -3349,8 +3415,8 @@ def render(g):
                  'dev\'s full record.</p>')
 
         ew_tiles = [
-            tile(f'{early["resolved"]:,}', "Fading pools resolved",
-                 "creator wallets read on-chain for fading pools"),
+            tile(f'{early["resolved"]:,}', "Fading pools checked",
+                 "fading pools with creator records read on-chain"),
             tile(f'{early["flagged_pools"]:,}', "Flagged pools",
                  "fading pools whose dev already has a death "
                  "record"),
@@ -3516,9 +3582,11 @@ def render(g):
         f"by the patrol (poller.py, every 30 min; {esc(poll_text)}) "
         f"and the detector (detect.py; latest classification "
         f"computed {esc(g['states_computed_at'])}). Each pool's "
-        f"figures come from the evidence stored with its record, "
-        f"sourced from the CoinGecko onchain daily OHLCV endpoint "
-        f"for that pool. Watch figures are the last stored "
+        f"figures come from the evidence stored with its record — "
+        f"for confirmed records, the CoinGecko onchain daily "
+        f"OHLCV endpoint for that pool, except any "
+        f"snapshot-proven record counted in the ledger above. "
+        f"Watch figures are the last stored "
         f"readings, not live calls. This page is generated by "
         f"dashboard.py from the archive — regenerate with "
         f"<code>python3 dashboard.py once</code>.</p>")

@@ -11,6 +11,9 @@ Built for the **Long Tail** hackathon (CoinGecko API × Superteam, Solana),
 
 ![Detective Token dashboard](docs/images/dashboard-top.png)
 
+*Screenshot from 8 Dec 2026 (98-case era); the live dashboard above
+carries the current figures.*
+
 ## What it does
 
 The agent runs a five-layer pipeline, in plain words:
@@ -35,25 +38,38 @@ The scope is deliberately narrow: this is not a general new-token scanner.
 Newborns are archived as raw material, and flagged at birth only when they
 strongly match a known serial-launcher family.
 
-## Verified results (as of 15 Dec 2026, morning WIB)
+## Verified results (as of 15 Dec 2026, 19:05 WIB)
 
-All figures below are read from the live database — nothing is hand-typed.
-The pipeline keeps running (patrol every 30 minutes, detector every
-2 hours), so the counts keep moving after this date stamp:
+All figures below are read from the live database at that snapshot —
+nothing is hand-typed. The pipeline keeps running (patrol every
+30 minutes, detector every 2 hours), so the counts keep moving after
+this date stamp:
 
-- **31,785** Solana pools tracked, **218,483** patrol snapshots stored
-- **4,281** historical candidates queued for death checks (4,279 checked)
-- **256 confirmed cases: 227 deaths and 29 resurrections**
+- **33,013** Solana pools tracked, **230,429** patrol snapshots stored
+- **4,349** historical candidates queued for death checks (4,349 checked)
+- **266 confirmed case episodes: 237 deaths and 29 resurrections**,
+  across **251 unique pools** (a pool can die, rise, and die again as
+  separate episodes). Of these, 265 are proven from CoinGecko daily
+  OHLCV history and 1 from patrol snapshots
 - **5 families** reconstructed so far (88, 3, 2, 2 and 2 member cases),
-  joined by **774 family links**; 97 of the 256 cases sit in a family
-- Creator wallets resolved for **106 / 256 cases** via Helius indexed
-  history; the rest are queued for later resolution passes
+  joined by **774 family links**; 97 of the 106 profiled cases sit in
+  a family, and the 160 newer cases are still awaiting creator
+  resolution and family profiling
+- Creator wallets resolved for **106 / 266 cases** via Helius indexed
+  history; the other 160 are queued for later resolution passes
 - **77 distinct token-creator wallets** behind the resolved cases
-- Developer blacklist: **118 creator wallets**, with **744 creator
-  tokens** enumerated in the database
-- Archive state: 24,080 active pools, 6,229 fading, 1,476 dead
+- Developer blacklist: **118 creator wallets**; the database stores
+  **744 enumerated creator tokens** (744 distinct mints, for 57
+  wallets, 53 of them currently blacklisted — expansion is not yet
+  complete for all 118)
+- Archive state: 24,910 active pools, 6,442 fading, 1,543 dead —
+  32,895 classified pools, with 118 newer archived pools awaiting
+  the next detector classification
 
 ![Dashboard, full page](docs/images/dashboard-full.png)
+
+*Full-page screenshot from 8 Dec 2026 (98-case era); see the live
+dashboard for current figures.*
 
 ## The pre-buy check — search any token CA
 
@@ -86,13 +102,16 @@ archive.
   at least one case, with its role (token creator / pool creator / both),
   the case ids, the family labels, and the death count — and exported to
   `blacklist.json` for the dashboard / search layer to consume.
-- **Expand**: for every blacklisted wallet, the module enumerates the
+- **Expand**: for blacklisted wallets, the module enumerates the
   *other* tokens that wallet created (Helius parsed history; a candidate
   is stored only after the creator resolver confirms the wallet really
-  created that mint). As of 8 Dec 2026 (16:31 WIB) that is **378 confirmed
-  tokens**, **364 of them still live** outside our archive and case list — exactly
-  the tokens the amber pre-buy warning above exists to catch: new names,
-  same developers, old death records.
+  created that mint). The database currently stores **744 enumerated
+  creator tokens** (744 distinct mints) for 57 wallets, 53 of them
+  currently on the 118-wallet blacklist, enumerated 5–8 Dec 2026 —
+  expansion is therefore partial, and no "still live" count is claimed
+  for them here. These are exactly the kind of tokens the amber
+  pre-buy warning above exists to catch: new names, same developers,
+  old death records.
 
 Naming honesty is a product rule: a blacklisted wallet is a wallet tied
 to a *proven death record* in this archive — not a proven rug pull, a
@@ -103,12 +122,12 @@ has no death record for.
 ## Early warning — catching the next launch before it dies
 
 The blacklist also looks forward. `poolcreators.py` resolves the creator
-wallets of pools that are still alive but *fading* (2,685 of the 2,746
-fading pools currently have both creators resolved), and every fading
+wallets of pools that are still alive but *fading* (creator records
+exist for 3,139 of the 6,442 fading pools at the 19:05 WIB snapshot,
+2,918 of them with both creators resolved), and every fading
 pool whose creator sits on the blacklist — or matches a confirmed case's
 creator — is **flagged** while it is still trading. Wallets behind three
-or more fading or case tokens form a watchlist (183 devs as of this
-writing).
+or more fading tokens form a watchlist (211 devs at that snapshot).
 
 The record so far:
 
@@ -118,10 +137,11 @@ The record so far:
 - On 8 Dec the system caught a known serial deployer in the act:
   **Poppy**, whose token creator is the same wallet behind the CLAUDIA
   and ACTG death cases, was flagged **within hours of its birth**.
-- The most recent flag, **WAJ** — created by the wallet behind the
+- A later flag, **WAJ** — created by the wallet behind the
   CATEGIVING, POORGOAT, CATE and PUSD cases — resolved the other way:
-  flagged while fading, it has since climbed back to active, and no
-  pool is flagged as of this writing.
+  flagged while fading, it climbed back to active.
+- At the 15 Dec 2026 19:05 WIB snapshot, **3 fading pools are
+  flagged**: QEPE/PEPE, b=alls/P=NIS, and adam/WBTC.
 
 A flag is a warning, not a verdict: it says "this live pool's creator
 has a death record", nothing more. Flagged pools can recover — Poppy
@@ -228,7 +248,8 @@ as a data label:
   claimed identity.
 - Because launchers rotate wallets, the investigation layer also walks
   each creator wallet's funding history back to its **first funder**
-  (`fundtrack.py` — all 73 creator wallets traced so far). A *shared
+  (`fundtrack.py` — 75 creator wallets traced so far, to 67 distinct
+  first funders). A *shared
   first funder* is a corroborating family signal, deliberately weighted
   below the link threshold so it can never join two cases on its own —
   a funder can be an exchange or a service, so it supports a link, it
