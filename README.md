@@ -7,7 +7,7 @@ each token — and watches the graves for resurrections.
 Built for the **Long Tail** hackathon (CoinGecko API × Superteam, Solana),
 **AI Agents** track.
 
-**Live demo (dashboard):** https://emafajriana.github.io/detective-token/
+**Live demo (dashboard):** https://0xwhalex.github.io/detective-token/
 
 ![Detective Token dashboard](docs/images/dashboard-top.png)
 
@@ -35,27 +35,23 @@ The scope is deliberately narrow: this is not a general new-token scanner.
 Newborns are archived as raw material, and flagged at birth only when they
 strongly match a known serial-launcher family.
 
-## Verified results (as of 8 Dec 2026, 16:31 WIB)
+## Verified results (as of 15 Dec 2026, morning WIB)
 
 All figures below are read from the live database — nothing is hand-typed.
 The pipeline keeps running (patrol every 30 minutes, detector every
 2 hours), so the counts keep moving after this date stamp:
 
-- **14,152** Solana pools tracked, **63,738** patrol snapshots stored
-- **1,852** historical candidates queued for death checks (all 1,852
-  checked)
-- **98 confirmed cases: 83 deaths and 15 resurrections**
-- **2 families** reconstructed (92 and 2 member cases), joined by
-  **739 family links**; 94 of the 98 cases sit in a family
-- Creator wallets resolved for **95 / 98 cases** (token creator and pool
-  creator for each) via Helius indexed history — the 3 newest cases,
-  detected today, are queued for the next resolution pass
-- **73 distinct creator wallets** behind the resolved cases; the first
-  funder of every one of them has been traced (see "How Solana is used")
-- Developer blacklist: **73 creator wallets**, **378 tokens** those
-  wallets are confirmed to have created — **364 of them still live**
-  outside the archive and the case list
-- Archive state: 10,738 active pools, 2,746 fading, 619 dead
+- **31,785** Solana pools tracked, **218,483** patrol snapshots stored
+- **4,281** historical candidates queued for death checks (4,279 checked)
+- **256 confirmed cases: 227 deaths and 29 resurrections**
+- **5 families** reconstructed so far (88, 3, 2, 2 and 2 member cases),
+  joined by **774 family links**; 97 of the 256 cases sit in a family
+- Creator wallets resolved for **106 / 256 cases** via Helius indexed
+  history; the rest are queued for later resolution passes
+- **77 distinct token-creator wallets** behind the resolved cases
+- Developer blacklist: **118 creator wallets**, with **744 creator
+  tokens** enumerated in the database
+- Archive state: 24,080 active pools, 6,229 fading, 1,476 dead
 
 ![Dashboard, full page](docs/images/dashboard-full.png)
 
